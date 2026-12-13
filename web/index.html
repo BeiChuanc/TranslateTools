@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文档转换台</title>
+  <link rel="icon" href="./favicon.ico">
+  <link rel="stylesheet" href="./folio.css">
+  <script type="module" src="./folio.mjs"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="mast-inner">
+      <span class="brand-icon" aria-hidden="true"><i></i></span>
+      <strong class="brand">文档转换台</strong>
+      <span class="on-device"><i aria-hidden="true"></i>浏览器工作台</span>
+      <button id="exit" class="text-button" type="button">清空会话</button>
+    </div>
+  </header>
+  <main id="workbench">
+    <div class="intro">
+      <h1>Word <span>转</span> PDF</h1>
+      <p>预览 Word 原文与转换结果，按所选编辑权限保存 PDF。</p>
+    </div>
+    <div class="work-grid">
+      <aside class="setup" aria-label="转换设置">
+        <section class="card small-card">
+          <h2>源文件</h2>
+          <input id="file" type="file" accept=".doc,.docx" hidden>
+          <button class="dropzone" type="button" id="dropzone">
+            <span class="upload-icon" aria-hidden="true">↑</span>
+            <strong>选择 Word 文件</strong>
+            <span>或拖入 .doc 或 .docx 文件</span>
+          </button>
+          <div id="selection" class="selection" hidden>
+            <div class="selection-file">
+              <span class="file-icon" aria-hidden="true">W</span>
+              <div><strong id="file-name"></strong><small id="file-size"></small></div>
+            </div>
+            <div class="selection-actions">
+              <button id="replace" class="text-button" type="button">更换文件</button>
+              <button id="remove" class="remove" type="button" aria-label="移除源文件">×</button>
+            </div>
+          </div>
+        </section>
+        <fieldset id="protection" class="card small-card">
+          <legend class="visually-hidden">PDF 编辑权限</legend>
+          <h2 aria-hidden="true">PDF 编辑权限</h2>
+          <label class="option">
+            <span class="permission-icon" aria-hidden="true">○</span>
+            <span><strong>不加密</strong><small>常规 PDF，可编辑</small></span>
+            <input type="radio" name="permission" value="standard" checked>
+          </label>
+          <label class="option">
+            <span class="permission-icon protected-icon" aria-hidden="true">◇</span>
+            <span><strong>加密并限制编辑</strong><small>无需密码打开，限制修改和批注</small></span>
+            <input type="radio" name="permission" value="restricted">
+          </label>
+        </fieldset>
+        <button id="convert" class="primary convert" type="button" disabled>
+          <span>转换为 PDF</span><span aria-hidden="true">→</span>
+        </button>
+        <p id="error" role="alert" hidden></p>
+      </aside>
+      <section class="card preview" aria-label="文档预览">
+        <header class="preview-head">
+          <h2>文档预览</h2>
+          <div class="view-picker" role="group" aria-label="预览方式">
+            <button type="button" data-view="compare" aria-pressed="true">并排对照</button>
+            <button type="button" data-view="word" aria-pressed="false">原始文档</button>
+            <button type="button" data-view="pdf" aria-pressed="false">转换结果</button>
+          </div>
+        </header>
+        <div class="panes">
+          <section id="word-pane" class="pane word" aria-label="原始 Word">
+            <header><h3>原始 Word</h3><span class="format">WORD</span></header>
+            <div id="word-preview" class="canvas">
+              <div class="empty">
+                <div class="paper-stack" aria-hidden="true"><i><b>W</b></i></div>
+                <strong>尚未选择 Word 文件</strong><span>选择文件后在此查看原文。</span>
+              </div>
+            </div>
+          </section>
+          <section id="pdf-pane" class="pane pdf" aria-label="转换后的 PDF">
+            <header><h3>转换后的 PDF</h3><span class="format">PDF</span></header>
+            <div id="pdf-preview" class="canvas">
+              <div class="empty">
+                <div class="paper-stack" aria-hidden="true"><i><b>PDF</b></i></div>
+                <strong>等待转换</strong><span>转换完成后在此查看 PDF。</span>
+              </div>
+            </div>
+          </section>
+        </div>
+        <footer class="preview-footer">
+          <span id="status" aria-live="polite">尚未生成 PDF</span>
+          <button id="save" class="primary save" type="button" disabled><span aria-hidden="true">↓</span> 保存 PDF</button>
+        </footer>
+      </section>
+    </div>
+  </main>
+  <section class="closed" id="closed" hidden>
+    <h1>会话已清空</h1>
+    <p>上传的文档和转换结果已从工作台移除。</p>
+    <p><a class="restart" href="/">重新开始</a></p>
+  </section>
+</body>
+</html>

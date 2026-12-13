@@ -1,0 +1,13 @@
+.DS_Store
+/.folio/
+/build/
+/dist/
+*.app/
+*.exe
+*.log
+*.pid
+*.doc
+*.docx
+*.pdf
+.env
+.env.*
