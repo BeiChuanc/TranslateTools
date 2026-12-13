@@ -10,6 +10,7 @@ mkdir -p "$output_folio/engine/bin"
 cp "$root_folio"/web/*.{html,css,mjs,ttf,txt,ico} "$output_folio/"
 cp -R "$root_folio/web/lib" "$output_folio/"
 cp "$root_folio/pages/engine.html" "$root_folio/pages/engine_folio.js" "$output_folio/engine/"
+cp "$root_folio/pages/protect_folio.mjs" "$output_folio/engine/"
 touch "$output_folio/.nojekyll"
 
 release_folio=https://github.com/eze-paz/libreoffice-wasm/releases/download/build-6
@@ -34,3 +35,23 @@ printf '%s\n' "$source_folio" 'https://github.com/eze-paz/libreoffice-wasm/tree/
 cp "$asset_folio/soffice.wasm.gz" "$output_folio/engine/bin/"
 gzip -dc "$asset_folio/soffice.js.gz" > "$output_folio/engine/bin/soffice.js"
 python3 "$root_folio/pages/pack_folio.py" "$asset_folio" "$output_folio"
+
+# 权限工具单独加载，只在导出受限 PDF 时使用。
+qpdf_folio="$asset_folio/qpdf.tgz"
+curl_folio 'https://registry.npmjs.org/@neslinesli93/qpdf-wasm/-/qpdf-wasm-0.3.1.tgz' "$qpdf_folio"
+python3 - "$qpdf_folio" <<'PY'
+from base64 import b64encode
+from hashlib import sha512
+from pathlib import Path
+import sys
+
+expected_folio = b"pN6wK7JSq66dtmFpncxPAvuOrILm+sdrm1SI8ZKMCl3TSKKHQeCXoes4p8gXNez8dpEhZ0st+qeN4tLbeCm3kw=="
+if b64encode(sha512(Path(sys.argv[1]).read_bytes()).digest()) != expected_folio:
+    raise SystemExit("PDF 权限工具完整性校验失败。")
+PY
+tar -xOzf "$qpdf_folio" package/dist/qpdf.js > "$output_folio/engine/bin/qpdf.mjs"
+# 发布包包含 CommonJS 入口，为浏览器模块补充同一工厂函数的导出。
+printf '\nexport default Module;\n' >> "$output_folio/engine/bin/qpdf.mjs"
+tar -xOzf "$qpdf_folio" package/dist/qpdf.wasm > "$output_folio/engine/bin/qpdf.wasm"
+tar -xOzf "$qpdf_folio" package/LICENSE > "$output_folio/engine/QPDF-WASM-LICENSE.txt"
+curl_folio 'https://raw.githubusercontent.com/qpdf/qpdf/856d32c610334855d30e96d25eb5f9636fb62f08/LICENSE.txt' "$output_folio/engine/QPDF-LICENSE.txt"

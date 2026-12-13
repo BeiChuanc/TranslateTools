@@ -3,7 +3,7 @@ import { serverDocuments_folio } from "./server_documents_folio.mjs";
 
 const browserMode_folio = document.documentElement.dataset.conversion === "browser";
 const documents_folio = browserMode_folio
-  ? (await import("./browser_documents_folio.mjs")).browserDocuments_folio
+  ? (await import("./browser_documents_folio.mjs?v=2")).browserDocuments_folio
   : serverDocuments_folio;
 const unavailable_folio = browserMode_folio &&
   (typeof WebAssembly.Suspending !== "function" || typeof DecompressionStream !== "function");
@@ -65,13 +65,21 @@ function resetPreview(view, text = "") {
   view.scrollTop = 0;
 }
 
-// 分批绘制路径或字节数据中的 PDF，并返回预览页数。
-async function showPreview(view, source) {
+// 显示首页后立即返回总页数，其余页面在后台分批绘制。
+async function showPreview(view, source, openedTask) {
   resetPreview(view, "正在加载预览…");
-  const task = openPDF_folio(source);
-  previews.set(view, task);
+  const task = openedTask ?? openPDF_folio(source);
+  let rendering;
+  const preview = {
+    destroy() {
+      rendering?.cancel();
+      return task.destroy();
+    }
+  };
+  previews.set(view, preview);
+  const isCurrent = () => previews.get(view) === preview;
   const pdf = await task.promise;
-  if (previews.get(view) !== task) return 0;
+  if (!isCurrent()) return 0;
 
   const stack = document.createElement("div");
   stack.className = "rendered-pages";
@@ -81,12 +89,13 @@ async function showPreview(view, source) {
   let next = 1;
 
   // 追加下一批页面。固定像素上限并让 CSS 适配切换后的预览宽度。
-  async function addPages() {
-    const end = Math.min(pdf.numPages, next + 5);
+  async function addPages(count) {
+    const end = Math.min(pdf.numPages, next + count - 1);
     more.disabled = true;
     more.textContent = "正在加载页面…";
-    while (next <= end && previews.get(view) === task) {
+    while (next <= end && isCurrent()) {
       const page = await pdf.getPage(next);
+      if (!isCurrent()) return;
       const natural = page.getViewport({ scale: 1 });
       const viewport = page.getViewport({ scale: Math.min(2, 1200 / natural.width, 1600 / natural.height) });
       const canvas = document.createElement("canvas");
@@ -94,8 +103,10 @@ async function showPreview(view, source) {
       canvas.height = Math.ceil(viewport.height);
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", `第 ${next} 页`);
-      await page.render({ canvas, viewport }).promise;
-      if (previews.get(view) !== task) return;
+      rendering = page.render({ canvas, viewport });
+      await rendering.promise;
+      rendering = undefined;
+      if (!isCurrent()) return;
       stack.insertBefore(canvas, more);
       page.cleanup();
       next++;
@@ -104,17 +115,24 @@ async function showPreview(view, source) {
     more.disabled = false;
     more.textContent = `继续加载（剩余 ${pdf.numPages - next + 1} 页）`;
   }
-  more.addEventListener("click", () => {
-    addPages().catch(() => {
-      if (previews.get(view) === task) {
+  // 后续页面失败时保留已显示的页面，并允许从失败页继续加载。
+  function loadMore(count) {
+    if (!isCurrent()) return;
+    addPages(count).catch(() => {
+      if (isCurrent()) {
         more.textContent = "加载失败，点击重试";
         more.disabled = false;
       }
     });
-  });
+  }
+  more.addEventListener("click", () => loadMore(6));
   stack.append(more);
   view.replaceChildren(stack);
-  await addPages();
+  await addPages(1);
+  if (next <= pdf.numPages && isCurrent()) {
+    more.disabled = true;
+    setTimeout(() => loadMore(5), 0);
+  }
   return pdf.numPages;
 }
 
@@ -133,12 +151,13 @@ async function importWord(files) {
   activity = "upload";
   update();
   try {
-    word = await documents_folio.upload(files[0]);
+    const { task, ...loaded } = await documents_folio.upload(files[0]);
+    word = loaded;
     output = null;
     resetPreview(ui.pdf);
     selectView("compare");
     try {
-      await showPreview(ui.word, word.preview);
+      await showPreview(ui.word, word.preview, task);
     } catch {
       resetPreview(ui.word, "无法加载原文预览");
       showError("原文预览加载失败，仍可尝试转换。");
@@ -160,10 +179,11 @@ async function convertWord() {
   update();
   const selected = ui.protection.querySelector("input:checked");
   try {
-    output = await documents_folio.convert(word, selected.value === "restricted");
+    const { task, ...converted } = await documents_folio.convert(word, selected.value === "restricted");
+    output = converted;
     if (ui.pdfPane.hidden) selectView("compare");
     try {
-      output.pages = await showPreview(ui.pdf, output.preview);
+      output.pages = await showPreview(ui.pdf, output.preview, task);
     } catch {
       resetPreview(ui.pdf, "无法加载 PDF 预览");
       output.canDownload = true;
@@ -191,8 +211,13 @@ function selectView(view) {
   ui.pdfPane.hidden = view === "word";
 }
 
-ui.dropzone.addEventListener("click", () => ui.file.click());
-ui.replace.addEventListener("click", () => ui.file.click());
+// 文件选择器打开期间预载引擎，拖放文件时由转换入口触发。
+function chooseFile() {
+  documents_folio.prepare?.();
+  ui.file.click();
+}
+ui.dropzone.addEventListener("click", chooseFile);
+ui.replace.addEventListener("click", chooseFile);
 ui.file.addEventListener("change", () => {
   const files = [...ui.file.files];
   void importWord(files).finally(() => { ui.file.value = ""; });

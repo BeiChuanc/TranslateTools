@@ -5,14 +5,6 @@
   const output_folio = "/tmp/out/word.pdf";
   let started_folio = false;
 
-  // 从静态站点读取 gzip 文件，将解压后的流作为指定类型的响应返回。
-  async function unpack_folio(name_folio, type_folio) {
-    const response_folio = await fetch(new URL(name_folio, bundle_folio));
-    if (!response_folio.ok || !response_folio.body) throw new Error("转换引擎资源加载失败。");
-    const body_folio = response_folio.body.pipeThrough(new DecompressionStream("gzip"));
-    return new Response(body_folio, { headers: { "Content-Type": type_folio } });
-  }
-
   // 加载引擎并执行一次 PDF 导出。检测输出已写入并关闭后向父页面返回数据。
   async function convert_folio(message_folio) {
     let completed_folio = false;
@@ -42,16 +34,13 @@
       }
       if (ready_folio && outputClosed_folio) {
         const bytes_folio = fs_folio.readFile(output_folio);
-        finish_folio(null, bytes_folio.slice().buffer);
+        finish_folio(null, bytes_folio.buffer);
       }
       outputClosed_folio = ready_folio;
     }
 
     try {
-      const [wasm_folio, data_folio] = await Promise.all([
-        WebAssembly.compileStreaming(unpack_folio("soffice.wasm.gz", "application/wasm")),
-        unpack_folio("soffice.data.gz", "application/octet-stream").then(response_folio => response_folio.arrayBuffer())
-      ]);
+      const { wasm: wasm_folio, resources: data_folio } = message_folio;
       const script_folio = new URL("soffice.js", bundle_folio).href;
       window.Module = {
         arguments: ["--headless", "--norestore", "--convert-to", message_folio.filter, "--outdir", "/tmp/out", source_folio],
@@ -80,7 +69,7 @@
       loader_folio.src = script_folio;
       loader_folio.onerror = () => finish_folio("无法加载文档转换引擎，请检查网络后重试。");
       document.body.append(loader_folio);
-      poll_folio = setInterval(checkOutput_folio, 250);
+      poll_folio = setInterval(checkOutput_folio, 40);
     } catch {
       finish_folio("无法加载文档转换引擎，请检查网络后重试。");
     }
@@ -90,7 +79,8 @@
     if (started_folio || event_folio.source !== parent || event_folio.origin !== origin_folio) return;
     const message_folio = event_folio.data;
     if (message_folio?.type !== "folio-run" || !["doc", "docx"].includes(message_folio.extension) ||
-        !(message_folio.input instanceof ArrayBuffer)) return;
+        !(message_folio.input instanceof ArrayBuffer) || !(message_folio.wasm instanceof WebAssembly.Module) ||
+        !(message_folio.resources instanceof ArrayBuffer)) return;
     started_folio = true;
     void convert_folio(message_folio);
   });
