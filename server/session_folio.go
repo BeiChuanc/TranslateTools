@@ -40,11 +40,6 @@ func (workbench_folio *workbench_folio) routes_folio() http.Handler {
 	router_folio.HandleFunc("GET /{$}", workbench_folio.openSession_folio)
 	router_folio.HandleFunc("/{token_folio}/{path_folio...}", workbench_folio.serveSession_folio)
 	return http.HandlerFunc(func(w_folio http.ResponseWriter, r_folio *http.Request) {
-		// 健康检查允许托管平台使用容器内部地址，且不创建文档会话。
-		if r_folio.URL.Path == "/healthz" && (r_folio.Method == http.MethodGet || r_folio.Method == http.MethodHead) {
-			w_folio.WriteHeader(http.StatusNoContent)
-			return
-		}
 		if !strings.EqualFold(r_folio.Host, workbench_folio.host_folio) {
 			http.NotFound(w_folio, r_folio)
 			return
