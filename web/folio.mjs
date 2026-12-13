@@ -1,8 +1,6 @@
-import * as pdfjs from "./lib/pdf.min.mjs";
+import { openPDF_folio } from "./pdf_documents_folio.mjs";
 import { serverDocuments_folio } from "./server_documents_folio.mjs";
 
-pdfjs.GlobalWorkerOptions.workerSrc = new URL("./lib/pdf.worker.min.mjs", import.meta.url).href;
-const assetRoot = new URL("./lib/", import.meta.url);
 const browserMode_folio = document.documentElement.dataset.conversion === "browser";
 const documents_folio = browserMode_folio
   ? (await import("./browser_documents_folio.mjs")).browserDocuments_folio
@@ -70,15 +68,7 @@ function resetPreview(view, text = "") {
 // 分批绘制路径或字节数据中的 PDF，并返回预览页数。
 async function showPreview(view, source) {
   resetPreview(view, "正在加载预览…");
-  const input = typeof source === "string"
-    ? { url: new URL(source, window.location.href).href }
-    : { data: new Uint8Array(source.slice(0)) };
-  const task = pdfjs.getDocument({
-    ...input,
-    cMapUrl: new URL("cmaps/", assetRoot).href, cMapPacked: true,
-    standardFontDataUrl: new URL("standard_fonts/", assetRoot).href,
-    wasmUrl: new URL("wasm/", assetRoot).href, isEvalSupported: false
-  });
+  const task = openPDF_folio(source);
   previews.set(view, task);
   const pdf = await task.promise;
   if (previews.get(view) !== task) return 0;
@@ -292,5 +282,5 @@ ui.exit.addEventListener("click", async () => {
 if (documents_folio.ping) heartbeat = setInterval(documents_folio.ping, 60_000);
 if (unavailable_folio) {
   showError("当前浏览器不支持文档转换，请更新浏览器或使用新版 Chrome、Edge。");
-  update();
 }
+update();

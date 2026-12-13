@@ -1,5 +1,6 @@
+import { editPermissions_folio, openPDF_folio } from "./pdf_documents_folio.mjs";
+
 const engineURL_folio = new URL("./engine/engine.html", import.meta.url);
-const editFlags_folio = (1 << 3) | (1 << 5) | (1 << 8) | (1 << 10);
 
 // 在独立的引擎页面处理一份文档，返回 PDF 字节。关闭引擎页面即可释放工作内存。
 function renderWord_folio(bytes_folio, extension_folio, filter_folio) {
@@ -39,19 +40,21 @@ function renderWord_folio(bytes_folio, extension_folio, filter_folio) {
   });
 }
 
-// 读取转换引擎生成的 PDF 文件尾和加密对象，校验编辑权限与所选模式一致。
-function checkPDF_folio(bytes_folio, restricted_folio) {
-  const text_folio = new TextDecoder("latin1").decode(bytes_folio);
-  const trailer_folio = text_folio.lastIndexOf("trailer");
-  if (!text_folio.startsWith("%PDF-") || trailer_folio < 0) throw new Error("转换引擎未生成可读的 PDF。");
-  const ref_folio = /\/Encrypt\s+(\d+)\s+(\d+)\s+R\b/.exec(text_folio.slice(trailer_folio));
-  if (!restricted_folio && !ref_folio) return;
-  if (restricted_folio && ref_folio) {
-    const object_folio = new RegExp(`(?:^|[\\r\\n])${ref_folio[1]}\\s+${ref_folio[2]}\\s+obj\\b([\\s\\S]*?)\\bendobj\\b`);
-    const data_folio = object_folio.exec(text_folio)?.[1];
-    const flags_folio = /\/P\s+(-?\d+)\b/.exec(data_folio)?.[1];
-    if (flags_folio && (Number(flags_folio) & editFlags_folio) === 0) return;
+// 用 PDF 预览引擎读取文件权限，支持传统交叉引用表和交叉引用流。
+async function checkPDF_folio(bytes_folio, restricted_folio) {
+  const task_folio = openPDF_folio(bytes_folio);
+  let permissions_folio;
+  try {
+    const pdf_folio = await task_folio.promise;
+    permissions_folio = await pdf_folio.getPermissions();
+  } catch {
+    throw new Error("转换引擎未生成可直接打开的 PDF。");
+  } finally {
+    await task_folio.destroy();
   }
+  if (!restricted_folio && permissions_folio === null) return;
+  if (restricted_folio && permissions_folio &&
+      editPermissions_folio.every(flag_folio => !permissions_folio.includes(flag_folio))) return;
   throw new Error("无法按所选编辑权限生成 PDF。");
 }
 
@@ -61,7 +64,7 @@ export const browserDocuments_folio = {
     const extension_folio = file_folio.name.toLowerCase().endsWith(".docx") ? "docx" : "doc";
     const bytes_folio = await file_folio.arrayBuffer();
     const preview_folio = await renderWord_folio(bytes_folio, extension_folio, "pdf:writer_pdf_Export");
-    checkPDF_folio(preview_folio, false);
+    await checkPDF_folio(preview_folio, false);
     return { name: file_folio.name, size: file_folio.size, extension: extension_folio, bytes: bytes_folio, preview: preview_folio };
   },
   async convert(word_folio, restricted_folio) {
@@ -75,7 +78,7 @@ export const browserDocuments_folio = {
         EnableCopyingOfContent: { type: "boolean", value: "true" }
       };
       const pdf_folio = await renderWord_folio(word_folio.bytes, word_folio.extension, "pdf:writer_pdf_Export:" + JSON.stringify(options_folio));
-      checkPDF_folio(pdf_folio, true);
+      await checkPDF_folio(pdf_folio, true);
       word_folio.restrictedPDF = pdf_folio;
     }
     return { restricted: true, preview: word_folio.restrictedPDF };
