@@ -1,7 +1,0 @@
-services:
-  - type: web
-    name: translatetools
-    runtime: docker
-    plan: free
-    branch: main
-    healthCheckPath: /healthz
