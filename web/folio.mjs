@@ -1,7 +1,14 @@
 import * as pdfjs from "./lib/pdf.min.mjs";
+import { serverDocuments_folio } from "./server_documents_folio.mjs";
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL("./lib/pdf.worker.min.mjs", import.meta.url).href;
 const assetRoot = new URL("./lib/", import.meta.url);
+const browserMode_folio = document.documentElement.dataset.conversion === "browser";
+const documents_folio = browserMode_folio
+  ? (await import("./browser_documents_folio.mjs")).browserDocuments_folio
+  : serverDocuments_folio;
+const unavailable_folio = browserMode_folio &&
+  (typeof WebAssembly.Suspending !== "function" || typeof DecompressionStream !== "function");
 
 const element = (id) => document.getElementById(id);
 const ui = {
@@ -29,7 +36,7 @@ function update() {
     ui.name.title = word.name;
     ui.size.textContent = word.size < 1048576 ? `${Math.max(1, Math.round(word.size / 1024))} KB` : `${(word.size / 1048576).toFixed(1)} MB`;
   }
-  for (const control of [ui.dropzone, ui.replace, ui.remove, ui.protection, ui.exit]) control.disabled = busy;
+  for (const control of [ui.dropzone, ui.replace, ui.remove, ui.protection, ui.exit]) control.disabled = busy || unavailable_folio;
   ui.dropzone.querySelector("strong").textContent = activity === "upload" ? "正在生成原文预览…" : "选择 Word 文件";
   ui.convert.disabled = busy || !word || Boolean(output);
   ui.convert.firstElementChild.textContent = activity === "convert" ? "正在转换…" : output ? "转换完成" : "转换为 PDF";
@@ -46,21 +53,6 @@ function showError(text = "") {
   ui.error.textContent = text;
 }
 
-// 调用网页工作台接口，并把可读的错误传递给界面。
-async function request(path, options) {
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error("无法连接工作台，请确认网页服务已启动。");
-  }
-  if (response.status === 204) return null;
-  if (response.status === 410) throw new Error("会话已过期，请刷新页面后重新上传。");
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "操作失败，请重试。");
-  return data;
-}
-
 // 清理 view 中正在读取的 PDF，并切换为稳定的空白状态或具体提示。
 function resetPreview(view, text = "") {
   const previous = previews.get(view);
@@ -75,11 +67,14 @@ function resetPreview(view, text = "") {
   view.scrollTop = 0;
 }
 
-// 分批绘制预览 PDF 并返回页数，避免长文档同时占用大量内存。
-async function showPreview(view, path) {
+// 分批绘制路径或字节数据中的 PDF，并返回预览页数。
+async function showPreview(view, source) {
   resetPreview(view, "正在加载预览…");
+  const input = typeof source === "string"
+    ? { url: new URL(source, window.location.href).href }
+    : { data: new Uint8Array(source.slice(0)) };
   const task = pdfjs.getDocument({
-    url: new URL(path, window.location.href).href,
+    ...input,
     cMapUrl: new URL("cmaps/", assetRoot).href, cMapPacked: true,
     standardFontDataUrl: new URL("standard_fonts/", assetRoot).href,
     wasmUrl: new URL("wasm/", assetRoot).href, isEvalSupported: false
@@ -135,7 +130,7 @@ async function showPreview(view, path) {
 
 // 读取 files 中的一份 Word 文件并在成功后替换当前状态。
 async function importWord(files) {
-  if (activity || !files.length) return;
+  if (activity || unavailable_folio || !files.length) return;
   showError();
   if (files.length !== 1 || !/\.docx?$/i.test(files[0].name)) {
     showError("请选择一个 .doc 或 .docx 文件。");
@@ -148,14 +143,12 @@ async function importWord(files) {
   activity = "upload";
   update();
   try {
-    const form = new FormData();
-    form.append("word", files[0]);
-    word = await request("api/upload", { method: "POST", body: form });
+    word = await documents_folio.upload(files[0]);
     output = null;
     resetPreview(ui.pdf);
     selectView("compare");
     try {
-      await showPreview(ui.word, "api/original");
+      await showPreview(ui.word, word.preview);
     } catch {
       resetPreview(ui.word, "无法加载原文预览");
       showError("原文预览加载失败，仍可尝试转换。");
@@ -177,14 +170,10 @@ async function convertWord() {
   update();
   const selected = ui.protection.querySelector("input:checked");
   try {
-    output = await request("api/convert", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ restricted: selected.value === "restricted" })
-    });
+    output = await documents_folio.convert(word, selected.value === "restricted");
     if (ui.pdfPane.hidden) selectView("compare");
     try {
-      output.pages = await showPreview(ui.pdf, "api/result");
+      output.pages = await showPreview(ui.pdf, output.preview);
     } catch {
       resetPreview(ui.pdf, "无法加载 PDF 预览");
       output.canDownload = true;
@@ -250,7 +239,7 @@ ui.remove.addEventListener("click", async () => {
   activity = "remove";
   update();
   try {
-    await request("api/remove", { method: "POST" });
+    await documents_folio.remove?.();
     word = null;
     output = null;
     resetPreview(ui.word);
@@ -269,10 +258,13 @@ for (const option of document.querySelectorAll("[data-view]")) {
 ui.save.addEventListener("click", () => {
   if (!output) return;
   const link = document.createElement("a");
-  link.href = "api/result?download=1";
+  const download = documents_folio.download(word, output);
+  link.href = download.url;
+  if (download.name) link.download = download.name;
   document.body.append(link);
   link.click();
   link.remove();
+  if (download.release) setTimeout(download.release, 30_000);
   ui.status.textContent = "已交给浏览器保存 PDF";
 });
 ui.exit.addEventListener("click", async () => {
@@ -281,8 +273,10 @@ ui.exit.addEventListener("click", async () => {
   activity = "exit";
   update();
   try {
-    await request("api/exit", { method: "POST" });
+    await documents_folio.exit?.();
     clearInterval(heartbeat);
+    word = null;
+    output = null;
     resetPreview(ui.word);
     resetPreview(ui.pdf);
     ui.workbench.hidden = true;
@@ -295,6 +289,8 @@ ui.exit.addEventListener("click", async () => {
     update();
   }
 });
-heartbeat = setInterval(() => {
-  void fetch("api/ping").catch(() => {});
-}, 60000);
+if (documents_folio.ping) heartbeat = setInterval(documents_folio.ping, 60_000);
+if (unavailable_folio) {
+  showError("当前浏览器不支持文档转换，请更新浏览器或使用新版 Chrome、Edge。");
+  update();
+}
