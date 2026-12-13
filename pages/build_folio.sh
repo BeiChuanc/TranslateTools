@@ -7,7 +7,8 @@ output_folio="${1:?请提供静态站点输出目录。}"
 asset_folio="$(mktemp -d)"
 trap 'rm -rf "$asset_folio"' EXIT
 mkdir -p "$output_folio/engine/bin"
-cp -R "$root_folio/web/." "$output_folio/"
+cp "$root_folio"/web/*.{html,css,mjs,ttf,txt,ico} "$output_folio/"
+cp -R "$root_folio/web/lib" "$output_folio/"
 cp "$root_folio/pages/engine.html" "$root_folio/pages/engine_folio.js" "$output_folio/engine/"
 touch "$output_folio/.nojekyll"
 
@@ -27,7 +28,7 @@ for license_folio in LICENSE licenses/LibreOffice-LICENSE.txt licenses/LibreOffi
     curl_folio "$source_folio/$license_folio" "$output_folio/engine/${license_folio##*/}"
 done
 curl_folio "$fonts_folio/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf" "$asset_folio/NotoSansCJKsc-Regular.otf"
-curl_folio "$fonts_folio/LICENSE" "$output_folio/engine/Noto-CJK-OFL.txt"
+curl_folio "${fonts_folio%/Sans}/LICENSE" "$output_folio/engine/Noto-CJK-OFL.txt"
 printf '%s\n' "$source_folio" 'https://github.com/eze-paz/libreoffice-wasm/tree/ff4178cc8c5e599ffd05eed4d163bfb493a2bcd7' > "$output_folio/engine/SOURCE"
 
 cp "$asset_folio/soffice.wasm.gz" "$output_folio/engine/bin/"

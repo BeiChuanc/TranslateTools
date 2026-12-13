@@ -1,8 +1,9 @@
 FROM golang:1.26-trixie AS build
 WORKDIR /src
-COPY go.mod *_folio.go ./
+COPY go.mod ./
+COPY server/*_folio.go ./server/
 COPY web/ ./web/
-RUN CGO_ENABLED=0 go build -trimpath -o /out/translate-tools .
+RUN CGO_ENABLED=0 go build -trimpath -o /out/translate-tools ./server
 
 FROM debian:trixie-slim
 # 一并安装中文与常见西文字体，供转换引擎替换缺失的字形。

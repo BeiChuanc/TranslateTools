@@ -2,11 +2,9 @@ package main
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
 	"mime"
 	"net"
 	"net/http"
@@ -15,10 +13,9 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-)
 
-//go:embed web
-var assets_folio embed.FS
+	"translatetools.local/folio/web"
+)
 
 // main 读取监听地址并启动中文版网页，收到退出信号后清理临时文档。
 func main() {
@@ -57,10 +54,6 @@ func run_folio(listen_folio, origin_folio string) error {
 		return errors.New("监听所有网卡时，请用 -origin 指定浏览器实际访问的地址。")
 	}
 
-	web_folio, err_folio := fs.Sub(assets_folio, "web")
-	if err_folio != nil {
-		return errors.New("无法加载工作台界面。")
-	}
 	_ = mime.AddExtensionType(".mjs", "text/javascript; charset=utf-8")
 	_ = mime.AddExtensionType(".wasm", "application/wasm")
 
@@ -72,7 +65,7 @@ func run_folio(listen_folio, origin_folio string) error {
 
 	workbench_folio := &workbench_folio{
 		root_folio: root_folio, origin_folio: address_folio.String(), host_folio: address_folio.Host,
-		static_folio: http.FileServerFS(web_folio), sessions_folio: make(map[string]*session_folio),
+		static_folio: http.FileServerFS(web.Assets_folio), sessions_folio: make(map[string]*session_folio),
 	}
 
 	context_folio, stop_folio := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -7,7 +7,7 @@ binary_folio="$PWD/.folio/folio-web"
 go_folio="${FOLIO_GO:-$(command -v go || true)}"
 if [[ -n "$go_folio" ]]; then
     mkdir -p .folio
-    "$go_folio" build -trimpath -o "$binary_folio" .
+    "$go_folio" build -trimpath -o "$binary_folio" ./server
 fi
 
 if [[ ! -x "$binary_folio" ]]; then

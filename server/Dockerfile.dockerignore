@@ -1,6 +1,7 @@
 **
 !go.mod
-!*_folio.go
+!server/
+!server/*_folio.go
 !web/
 !web/**
 web/**/.DS_Store
